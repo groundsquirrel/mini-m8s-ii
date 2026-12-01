@@ -73,7 +73,17 @@ setprop debug.sf.hw 1 2>/dev/null
 setprop debug.egl.hw 1 2>/dev/null
 
 # ------------------------------------------------------------------------------
-# 6. Persistent ADB Network Port
+# 6. Entropy Pool Fix (Prevents HTTPS/TLS Hang in mpv-android)
+# ------------------------------------------------------------------------------
+# On headless TV boxes running kernel 3.14, /dev/random starves for entropy
+# and blocks TLS libraries (FFmpeg/mpv) indefinitely on HTTPS streams.
+# Replace /dev/random (1, 8) with /dev/urandom (1, 9) so it never blocks.
+rm -f /dev/random
+mknod /dev/random c 1 9
+chmod 666 /dev/random
+
+# ------------------------------------------------------------------------------
+# 7. Persistent ADB Network Port
 # ------------------------------------------------------------------------------
 # Keep port 5555 open across reboots without requiring USB reconnection
 setprop service.adb.tcp.port 5555

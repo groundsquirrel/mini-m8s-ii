@@ -48,9 +48,10 @@ While the hardware is capable of 4K H.265/VP9 decoding, the factory stock firmwa
 - **Read-Ahead Queue:** Reduced `read_ahead_kb` from 2048 to 512 KB, cutting random I/O latency.
 - **VFS Cache Pressure:** Tuned `vfs_cache_pressure=70`, `dirty_ratio=20`, and `dirty_background_ratio=5` to prevent sudden write stalls.
 
-#### 3. Network Buffers for 4K / TorrServer Streaming
+#### 3. Network Buffers & HTTPS Entropy Fix for 4K / TorrServer Streaming
 - Increased Linux socket buffers to **4 MB** (`net.core.rmem_max=4194304`, `wmem_max=4194304`, `tcp_rmem`, `tcp_wmem`) and disabled `tcp_slow_start_after_idle`.
 - Prevents dropped TCP packets and buffering loops during high-bitrate video streaming and torrent downloads.
+- **Non-blocking `/dev/random`:** Replaces `/dev/random` (`1, 8`) with `/dev/urandom` (`1, 9`). On headless TV boxes running kernel 3.14, the entropy pool starves and causes `mpv-android` (FFmpeg TLS) to hang indefinitely when opening `https://` TorrServer streams.
 
 #### 4. Safe Debloat: Freeing ~500 MB RAM
 Executing [`scripts/debloat.sh`](scripts/debloat.sh) disables:
@@ -93,8 +94,8 @@ Streaming high-bitrate movies and torrents (especially 10-bit HEVC BDRips) on th
 
 #### 🏆 mpv-android Configuration Guide
 - **Universal Audio Playback:** Bundles its own internal **FFmpeg (libavcodec)** audio decoder, completely bypassing the broken system `AML.google.ac3.decoder`. Flawlessly downmixes AC3, E-AC3, DTS, and TrueHD into 16-bit stereo PCM.
-- **Hardware Acceleration:** Hardware-accelerated video decoding via Amlogic's VPU (`OMX.amlogic.hevc.decoder.awesome`) with **total CPU load of only ~3%**.  
-  *(Note: Standard `hwdec=mediacodec` fails on Android 6 due to missing `AImageReader_newWithUsage`; `hwdec=mediacodec-copy` must be used instead).*
+- **Hardware Acceleration:** Hardware-accelerated video decoding via Amlogic's VPU (`OMX.amlogic.hevc.decoder.awesome` / `OMX.amlogic.avc.decoder.awesome`) with **total CPU load of only ~3%**.  
+  *(Note: Standard `hwdec=mediacodec` fails on Android 6 due to missing `AImageReader_newWithUsage`; `hwdec=mediacodec-copy` must be used instead. Also note that the stock kernel 3.14 `amvdec_h265` VPU firmware hangs on 10-bit multi-tile HEVC HDR streams such as some Netflix WEB-DL releases — for those specific releases, pick H.264/SDR instead).*
 - **Zero Memory Leaks:** RAM usage is capped at **~120 MB RAM** (leaving >1.2 GB of free RAM), preventing any Low-Memory-Killer terminations.
 - **Clean Subtitles on Pause:** Pausing cleanly freezes the current video frame with zero on-screen overlays, timelines, or gradient dimming over the subtitles. Pressing `DPAD_DOWN` displays controls only when requested.
 
@@ -193,9 +194,10 @@ adb connect <TV_BOX_IP>:5555
 - **Буфер упреждающего чтения:** Значение `read_ahead_kb` снижено с 2048 до 512 КБ для ускорения случайного доступа.
 - **Сброс страниц памяти:** Параметры ядра `vfs_cache_pressure=70`, `dirty_ratio=20` и `dirty_background_ratio=5` удерживают метаданные файлов в ОЗУ и предотвращают дисковые зависания.
 
-#### 3. Сетевые буферы для 4K и TorrServer
+#### 3. Сетевые буферы и фикс энтропии HTTPS для 4K и TorrServer
 - Системные буферы сокетов TCP увеличены до **4 МБ** (`net.core.rmem_max=4194304`, `wmem_max=4194304`, `tcp_rmem`, `tcp_wmem`) и отключён сброс окна после простоя (`tcp_slow_start_after_idle=0`).
 - Устраняет прерывания видеопотока и повторную буферизацию при скачках битрейта в онлайн-кинотеатрах и торрент-стриминге.
+- **Неблокирующий `/dev/random`:** Заменяет `/dev/random` (`1, 8`) на `/dev/urandom` (`1, 9`). На ТВ-приставках с ядром 3.14 без периферии пул энтропии быстро исчерпывается, из-за чего `mpv-android` (FFmpeg TLS) намертво зависает при открытии `https://` потоков TorrServer.
 
 #### 4. Debloat: Освобождение ~500 МБ RAM
 Скрипт [`scripts/debloat.sh`](scripts/debloat.sh) безопасно отключает:
@@ -238,8 +240,8 @@ adb connect <TV_BOX_IP>:5555
 
 #### 🏆 Руководство по настройке mpv-android
 - **Универсальное воспроизведение звука:** Содержит собственный встроенный аудиодекодер **FFmpeg (libavcodec)**, полностью обходя проблемный системный `AML.google.ac3.decoder`. Безупречно микширует AC3, E-AC3, DTS и TrueHD в 16-битный стерео PCM.
-- **Аппаратное ускорение видео:** Аппаратное декодирование силами VPU чипа Amlogic (`OMX.amlogic.hevc.decoder.awesome`) с **общей нагрузкой на CPU всего ~3%**.  
-  *(Примечание: стандартный режим `hwdec=mediacodec` падает на Android 6 из-за отсутствия `AImageReader_newWithUsage`; обязательно использовать `hwdec=mediacodec-copy`).*
+- **Аппаратное ускорение видео:** Аппаратное декодирование силами VPU чипа Amlogic (`OMX.amlogic.hevc.decoder.awesome` / `OMX.amlogic.avc.decoder.awesome`) с **общей нагрузкой на CPU всего ~3%**.  
+  *(Примечание: стандартный режим `hwdec=mediacodec` падает на Android 6 из-за отсутствия `AImageReader_newWithUsage`; обязательно использовать `hwdec=mediacodec-copy`. Также учтите, что штатный драйвер ядра 3.14 `amvdec_h265` зависает на 10-битных HEVC HDR потоках с тайлами (`HEVC Tiles`, например некоторые релизы Netflix WEB-DL) — для таких раздач выбирайте H.264/SDR).*
 - **Отсутствие утечек памяти:** Потребление RAM ограничено на уровне **~120 МБ ОЗУ** (остается >1.2 ГБ свободной памяти), исключая выгрузку плеера демоном Low-Memory-Killer.
 - **Чистый стоп-кадр на паузе (субтитры для изучения языков):** При паузе воспроизведение мгновенно замирает без экранных панелей, таймлайнов или градиентных затемнений поверх субтитров. Нажатие стрелки `ВНИЗ` (DPAD_DOWN) отображает меню управления только при необходимости.
 
